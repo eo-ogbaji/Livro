@@ -1,0 +1,40 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+*.so
+
+# Node
+node_modules/
+.next/
+out/
+
+# Database
+*.sqlite
+*.db
+
+# Docker volumes (local only)
+postgres_data/
+redis_data/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# SSL certs
+nginx/ssl/
+
+# Logs
+*.log
+logs/
