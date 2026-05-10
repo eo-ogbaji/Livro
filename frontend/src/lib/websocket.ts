@@ -1,6 +1,21 @@
 import type { WsMessage } from "@/types";
 
-const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000";
+/**
+ * Derive the WebSocket base URL from env or from the current page origin.
+ * If NEXT_PUBLIC_WS_URL is set, use it directly.
+ * Otherwise, mirror the page's scheme (https → wss, http → ws) and host.
+ * This lets the frontend work on Vercel without hardcoding the WS URL.
+ */
+function getWsBase(): string {
+  if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL;
+  if (typeof window === "undefined") return "ws://localhost:8000";
+  const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+  // In production the WS backend is a separate host; fall back to same-origin
+  // which works when Nginx proxies /ws/* to the backend.
+  return `${scheme}://${window.location.host}`;
+}
+
+const WS_BASE = getWsBase();
 
 export class LiveWebSocket {
   private ws: WebSocket | null = null;
