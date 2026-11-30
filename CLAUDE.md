@@ -44,17 +44,42 @@ and a one-line reason. Below the table, show total odds and **estimated hit chan
 on one line**. That last number is the experiment's measurement, so keep it to a single line
 without caveats, hedging paragraphs or lectures. Give a booking code if one can be generated.
 
+## Commands
+The script is `scripts/sporty_analyst.py`: Python standard library only, nothing to install.
+```bash
+python3 scripts/sporty_analyst.py --grade ledger/slips.jsonl
+python3 scripts/sporty_analyst.py --board --date YYYY-MM-DD --daily --save ledger/slips.jsonl
+python3 scripts/sporty_analyst.py --board --date YYYY-MM-DD --daily --exclude "Team name"
+```
+- `--daily` scans football, basketball and tennis once, then builds the SAFE (~2), 100-ODDS and
+  1,000-ODDS slips from separate games. `--sports football,tennis` narrows the scan.
+- Football legs are cross-checked against the Poisson model (✓✓ = confirmed). Basketball and
+  tennis legs are market-only (✓) until they get their own models, so research them harder.
+- Tennis doubles, simulated/e-sports and football cup ties are dropped automatically.
+- The run takes ~1-2 minutes, mostly SportyBet event calls.
+
 ## Scoreboard (this is what makes it an experiment)
-- Save every slip to the ledger (`--save`).
+- The ledger lives in the repo at **`ledger/slips.jsonl`** so it survives between sessions.
+  Commit and push it after every `--save` and `--grade`.
 - Before building a new day's picks, **grade the previous day's slips first** (`--grade`). Then
   update the running tally:
-  - slips landed, by type
-  - legs hit vs expected
+  - slips landed vs luck-expected (the sum of each slip's all-land chance), by type
+  - legs hit vs expected, plus Brier score and log loss (lower is better)
   - return at a flat 1 unit per slip (no real money figures)
+- Grading uses ESPN results. Football is broad; basketball covers NBA/WNBA/US college; tennis
+  covers ATP/WTA. Anything else shows `??`: settle it by hand from a results site and say so.
+  Tennis retirements and walkovers count as void.
 - On day 30, give the verdict: compute vs luck, based on the numbers.
 
-## Environment needs
-- Network access to `www.sportybet.com` (odds), `www.football-data.co.uk` (model data) and
-  ESPN (grading).
-- Basketball and tennis support in the script: it currently pulls football only
-  (`sr:sport:1`). Basketball is `sr:sport:2`, tennis is `sr:sport:5`.
+## Project context
+Livro started as a live, in-play football intelligence platform (FastAPI + Next.js: momentum
+engine, Bayesian/Poisson predictions, alerts, and a backtester scoring Brier/log loss/ROI). That
+code is on branch `claude/football-betting-momentum-engine-lxL6i`. This experiment is pre-match
+slips. Its Brier/log-loss scoring matches that backtester, so results stay comparable if the
+two are combined later.
+
+## Environment
+- Cloud sessions: use the **Livro** environment. It allows `www.sportybet.com` (odds),
+  `football-data.co.uk` and `www.football-data.co.uk` (model data; the site redirects to the
+  bare domain) and `site.api.espn.com` (grading).
+- If a research site is blocked, request that exact host rather than skipping the research.
