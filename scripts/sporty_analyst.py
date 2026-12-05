@@ -79,15 +79,38 @@ LEAGUE_MAP = {
 }
 
 
+RATE_LIMIT_CODE = 19411      # SportyBet: "Rate limit exceeded" (returned with HTTP 200 and no data)
+PACE_S = [0.35]              # pause between SportyBet calls; widened for the rest of the run after a limit hit
+_last_call = [0.0]
+
+
 def _get(url, tries=3):
-    for i in range(tries):
+    """GET JSON. SportyBet calls are paced, and a rate-limit reply backs off and retries instead of
+    being read as 'no markets' (which silently dropped most of a big board)."""
+    sporty = "sportybet.com" in url
+    backoff = 20
+    for i in range(tries + 4):
+        if sporty:
+            wait = PACE_S[0] - (time.time() - _last_call[0])
+            if wait > 0:
+                time.sleep(wait)
+            _last_call[0] = time.time()
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=25) as r:
-                return json.loads(r.read().decode("utf-8", "replace"))
+                data = json.loads(r.read().decode("utf-8", "replace"))
         except Exception:
-            if i == tries - 1:
+            if i >= tries - 1:
                 raise
             time.sleep(0.6)
+            continue
+        if sporty and isinstance(data, dict) and data.get("bizCode") == RATE_LIMIT_CODE:
+            if i == tries + 3:
+                raise RuntimeError("SportyBet rate limit persisted after backing off")
+            PACE_S[0] = min(max(PACE_S[0] * 2, 1.0), 4.0)   # stay slower for the rest of the run
+            print(f"  (SportyBet rate limit: waiting {backoff}s, pace now {PACE_S[0]:.1f}s)", file=sys.stderr)
+            time.sleep(backoff); backoff = min(backoff * 2, 120)
+            continue
+        return data
 
 
 SIM_WORDS = ("simulated", "srl", "esoccer", "e-soccer", "virtual", "ebattle",
@@ -277,9 +300,18 @@ def _category(label):
     return "dc"
 
 
+def _prematch(markets):
+    """SportyBet sends most markets twice: product 3 (pre-match, the price on a pre-match slip) and
+    product 1 (live feed). Keep product 3 where both exist, so prices aren't mixed or duplicated
+    (Chelsea v Liverpool: Over 2.5 was 1.52 pre-match and 1.40 live, and both became candidates)."""
+    pre = {(str(m.get("id")), m.get("specifier", "")) for m in markets if m.get("product") == 3}
+    return [m for m in markets
+            if m.get("product") == 3 or (str(m.get("id")), m.get("specifier", "")) not in pre]
+
+
 def game_candidates(event_id, country):
     d = _get(API.format(c=country, ep=f"event?eventId={event_id}")).get("data") or {}
-    markets = d.get("markets", [])
+    markets = _prematch(d.get("markets", []))
     cands = []
     o = None
     for m in markets:
@@ -366,7 +398,7 @@ def bb_candidates(event_id, country):
     """Basketball, full game incl. overtime: winner (219), handicap (223), total points (225)."""
     d = _get(API.format(c=country, ep=f"event?eventId={event_id}")).get("data") or {}
     cands = []
-    for m in d.get("markets", []):
+    for m in _prematch(d.get("markets", [])):
         mid = str(m.get("id")); spec = m.get("specifier", "")
         if mid == "219":
             for desc, od, p in _two_way(m):
@@ -396,7 +428,7 @@ def tn_candidates(event_id, country):
     """Tennis: winner (186), set handicap (188), game handicap (187), total games (189)."""
     d = _get(API.format(c=country, ep=f"event?eventId={event_id}")).get("data") or {}
     cands = []
-    for m in d.get("markets", []):
+    for m in _prematch(d.get("markets", [])):
         mid = str(m.get("id")); spec = m.get("specifier", "")
         if mid == "186":
             for desc, od, p in _two_way(m):

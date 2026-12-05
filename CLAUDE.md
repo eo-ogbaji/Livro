@@ -56,7 +56,13 @@ python3 scripts/sporty_analyst.py --board --date YYYY-MM-DD --daily --exclude "T
 - Football legs are cross-checked against the Poisson model (✓✓ = confirmed). Basketball and
   tennis legs are market-only (✓) until they get their own models, so research them harder.
 - Tennis doubles, simulated/e-sports and football cup ties are dropped automatically.
-- The run takes ~1-2 minutes, mostly SportyBet event calls.
+- The run takes ~1-2 minutes on a quiet day, mostly SportyBet event calls. Busy Saturdays trip
+  SportyBet's rate limit (bizCode 19411): the script paces itself and backs off, but a 1,000-game
+  board then runs slower than the 40-minute background limit. Price the top leagues first.
+- Prices are pre-match only (product 3). SportyBet also sends a live-feed copy of each market, which
+  the script used to mix in (fixed 5 Dec).
+- Model "conflict" (⚠) often means a newly promoted side (strengths come from the lower league), as
+  with Hull and Frosinone on 5 Dec. Conflicted games stay off big slips.
 
 ## Scoreboard (this is what makes it an experiment)
 - The ledger lives in the repo at **`ledger/slips.jsonl`** so it survives between sessions.
