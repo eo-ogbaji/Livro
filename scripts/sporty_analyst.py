@@ -829,7 +829,10 @@ def find_result(home, away, ko_ms, sport="football"):
                     continue
                 if abs((when - ko).total_seconds()) > 3 * 3600:
                     continue
-                sc = min(_name_score(home, h["team"]["displayName"]), _name_score(away, a["team"]["displayName"]))
+                sh = _name_score(home, h["team"]["displayName"]); sa = _name_score(away, a["team"]["displayName"])
+                sc = min(sh, sa)
+                if sc < 0.5 and max(sh, sa) >= 0.99 and abs((when - ko).total_seconds()) <= 15 * 60:
+                    sc = 0.5   # one name is an alias ("HamKam" = "Hamarkameratene"): exact other name + same kickoff
                 if sc >= 0.5 and sc > bs:
                     st = c["status"]["type"]
                     best = (int(h["score"]), int(a["score"]), st.get("completed", False), st.get("shortDetail", ""))
@@ -919,13 +922,15 @@ def save_slip(legs, target, path, label=None):
     print(f"Saved {entry['label']} slip ({len(legs)} legs) to ledger: {path}")
 
 
-def grade_ledger(path):
+def grade_ledger(path, manual=None):
+    """manual: {match substring: (home_score, away_score)} for football/basketball games ESPN doesn't cover."""
     if not os.path.exists(path):
         sys.exit(f"No ledger at {path} yet. Run with --save first.")
     entries = [json.loads(l) for l in open(path) if l.strip()]
     now_ms = dt.datetime.now(dt.timezone.utc).timestamp() * 1000
     graded, by_cat, buckets = [], defaultdict(lambda: [0, 0, 0.0]), defaultdict(lambda: [0, 0, 0.0])
     by_slip = defaultdict(lambda: [0, 0, 0.0])   # label -> settled slips, landed, expected landings
+    seen = set()   # a leg shared by two slips counts once in the leg statistics
     changed = False
     for e in entries:
         pending, lost, voided = 0, 0, 0
@@ -933,6 +938,11 @@ def grade_ledger(path):
         print(f"\n{label} slip saved {e['saved']} (target ~{e['target']:,.0f})")
         for L in e["legs"]:
             sport = L.get("sport") or "football"
+            if L.get("result") is None and sport != "tennis":
+                for key, (hs, as_) in (manual or {}).items():
+                    if key.lower() in L["match"].lower():
+                        L["score"] = f"{hs}-{as_}"; L["result"] = settle_leg(L, (hs, as_))
+                        L["settled"] = "manual"; changed = True
             due = L.get("ko_ms") and now_ms > L["ko_ms"] + SETTLE_AFTER_H.get(sport, 3) * 3600 * 1000
             if L.get("result") is None and due:
                 res = grade_leg(L)
@@ -940,8 +950,9 @@ def grade_ledger(path):
                     L["result"] = res; changed = True
             res = L.get("result")
             mark = "WON " if res is True else "LOST" if res is False else "VOID" if res == "void" else "??  "
+            how = " (by hand)" if L.get("settled") == "manual" else ""
             print(f"  {mark} {SPORT_TAG.get(sport, '??')} {L['prob']*100:3.0f}% @{L['odds']:<5} "
-                  f"{L['match'][:38]:38s} {L['pick']:16s} {L.get('score', '')}")
+                  f"{L['match'][:38]:38s} {L['pick']:16s} {L.get('score', '')}{how}")
             if res == "void":
                 voided += 1
                 continue
@@ -950,6 +961,10 @@ def grade_ledger(path):
                 continue
             if not res:
                 lost += 1
+            key = (L["match"], L["pick"], L.get("ko_ms"))
+            if key in seen:
+                continue
+            seen.add(key)
             graded.append(L)
             k = f"{sport}:{L['cat']}"
             by_cat[k][0] += 1; by_cat[k][1] += int(res); by_cat[k][2] += L["prob"]
@@ -1001,6 +1016,8 @@ def main():
                     help="odds band per leg (default 1.20-1.75; 1.45-2.10 when target >= 50)")
     ap.add_argument("--sports", default="football,basketball,tennis",
                     help="comma list from: football, basketball, tennis (default: all three)")
+    ap.add_argument("--settle", action="append", default=[], metavar='"MATCH=H-A"',
+                    help='with --grade: settle a football/basketball game by hand, e.g. "Hungary vs Slovenia=76-88"')
     ap.add_argument("--daily", action="store_true",
                     help="build the three daily slips (safe ~2, ~100, ~1,000) from separate games")
     a = ap.parse_args()
@@ -1012,7 +1029,14 @@ def main():
     MIN_LEAD_MIN = a.min_lead
     EXCLUDE[:] = a.exclude
     if a.grade:
-        grade_ledger(a.grade); return
+        manual = {}
+        for s in a.settle:
+            try:
+                k, sc = s.rsplit("=", 1); hs, as_ = (int(x) for x in sc.split("-"))
+                manual[k.strip()] = (hs, as_)
+            except ValueError:
+                ap.error(f'--settle wants "Match text=H-A", got {s!r}')
+        grade_ledger(a.grade, manual); return
     if a.target_odds >= 50:
         BIG_MODE = True
         ODDS_LO, ODDS_HI = 1.45, 2.10

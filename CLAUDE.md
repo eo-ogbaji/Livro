@@ -69,7 +69,16 @@ python3 scripts/sporty_analyst.py --board --date YYYY-MM-DD --daily --exclude "T
 - Grading uses ESPN results. Football is broad; basketball covers NBA/WNBA/US college; tennis
   covers ATP/WTA. Anything else shows `??`: settle it by hand from a results site and say so.
   Tennis retirements and walkovers count as void.
+- Settle games ESPN misses by hand: `--grade ledger/slips.jsonl --settle "Hungary vs Slovenia=76-88"`
+  (football/basketball; the match text is any part of the ledger's match name). Use an official
+  or major results source, and leave a leg ungraded rather than guess.
 - On day 30, give the verdict: compute vs luck, based on the numbers.
+
+## Lessons log (add one line per graded day; don't retune on fewer than ~100 legs)
+- 30 Nov: 6/11 legs vs 6.5 expected. Both FIBA-window basketball favourites lost (Germany lost to
+  Poland with both already qualified; Hungary lost to Slovenia). Avoid national-team basketball
+  where the result no longer matters to either side. Minor leagues (Cyprus, Morocco) often have
+  no findable result, so they can't be scored: prefer leagues with published results.
 
 ## Project context
 Livro started as a live, in-play football intelligence platform (FastAPI + Next.js: momentum
